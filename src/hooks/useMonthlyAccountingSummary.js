@@ -46,40 +46,37 @@ export function useMonthlyAccountingSummary(year, company) {
     const from = `${year}-01-01`
     const to   = `${year}-12-31`
 
+    // Supabase PostgREST caps rows at 1000 per request regardless of .limit().
+    // Page through until we get fewer than PAGE rows, then we know we have everything.
+    async function fetchPages(queryFactory) {
+      const PAGE = 1000
+      let all = []
+      let offset = 0
+      while (true) {
+        const { data, error } = await queryFactory().range(offset, offset + PAGE - 1)
+        if (error) { console.error('[Monthly] fetch error:', error); break }
+        all = all.concat(data ?? [])
+        if (!data || data.length < PAGE) break
+        offset += PAGE
+      }
+      return all
+    }
+
     async function fetchAll() {
-      // Two simple queries instead of a complex OR — avoids PostgREST and() grouping issues.
-      // byDate: loads entered this year (covers the vast majority).
-      // byPickup: pre-booked loads entered in a prior year but with pickup in this year.
       const LOAD_COLS = 'id,price,total_miles,pickup_date,date,company,status,truck_number'
-      const [byDate, byPickup, paystubsRes, fuelRes, maintRes] = await Promise.all([
-        supabase.from('loads').select(LOAD_COLS).gte('date', from).lte('date', to).limit(10000),
-        supabase.from('loads').select(LOAD_COLS).not('pickup_date', 'is', null).gte('pickup_date', from).lte('pickup_date', to).limit(10000),
-        supabase
-          .from('paystubs')
-          .select('id,grand_total,start_date,company')
-          .gte('start_date', from)
-          .lte('start_date', to)
-          .limit(5000),
+      const byDateFactory   = () => supabase.from('loads').select(LOAD_COLS).gte('date', from).lte('date', to)
+      const byPickupFactory = () => supabase.from('loads').select(LOAD_COLS).not('pickup_date', 'is', null).gte('pickup_date', from).lte('pickup_date', to)
+
+      const [byDateRows, byPickupRows, paystubsRes, fuelRes, maintRes] = await Promise.all([
+        fetchPages(byDateFactory),
+        fetchPages(byPickupFactory),
+        supabase.from('paystubs').select('id,grand_total,start_date,company').gte('start_date', from).lte('start_date', to).limit(5000),
         supabase.rpc('get_fuel_weekly_by_company', { p_year: Number(year) }),
-        supabase
-          .from('maintenance_records')
-          .select('id,amount,date,company')
-          .gte('date', from)
-          .lte('date', to)
-          .limit(5000),
+        supabase.from('maintenance_records').select('id,amount,date,company').gte('date', from).lte('date', to).limit(5000),
       ])
-      if (byDate.error)   console.error('[Monthly] byDate error:', byDate.error)
-      if (byPickup.error) console.error('[Monthly] byPickup error:', byPickup.error)
-      console.log('[Monthly] byDate rows:', byDate.data?.length ?? 0, 'byPickup rows:', byPickup.data?.length ?? 0)
-      const merged = [...(byDate.data ?? []), ...(byPickup.data ?? [])]
+
+      const merged = [...byDateRows, ...byPickupRows]
       const unique = [...new Map(merged.map(l => [l.id, l])).values()]
-      console.log('[Monthly] unique loads total:', unique.length)
-      // Log Nov 12-18 loads specifically
-      const nov12 = unique.filter(l => {
-        const d = l.pickup_date || l.date
-        return d >= '2026-11-12' && d <= '2026-11-18'
-      })
-      console.log('[Monthly] Nov 12-18 loads:', nov12.length, nov12.map(l => ({ id: l.id, price: l.price, date: l.date, pickup_date: l.pickup_date, status: l.status })))
       setLoads(unique)
       setPaystubs(paystubsRes.data ?? [])
       setFuel(fuelRes.data ?? [])
