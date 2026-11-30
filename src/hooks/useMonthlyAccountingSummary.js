@@ -68,8 +68,18 @@ export function useMonthlyAccountingSummary(year, company) {
           .lte('date', to)
           .limit(5000),
       ])
+      if (byDate.error)   console.error('[Monthly] byDate error:', byDate.error)
+      if (byPickup.error) console.error('[Monthly] byPickup error:', byPickup.error)
+      console.log('[Monthly] byDate rows:', byDate.data?.length ?? 0, 'byPickup rows:', byPickup.data?.length ?? 0)
       const merged = [...(byDate.data ?? []), ...(byPickup.data ?? [])]
       const unique = [...new Map(merged.map(l => [l.id, l])).values()]
+      console.log('[Monthly] unique loads total:', unique.length)
+      // Log Nov 12-18 loads specifically
+      const nov12 = unique.filter(l => {
+        const d = l.pickup_date || l.date
+        return d >= '2026-11-12' && d <= '2026-11-18'
+      })
+      console.log('[Monthly] Nov 12-18 loads:', nov12.length, nov12.map(l => ({ id: l.id, price: l.price, date: l.date, pickup_date: l.pickup_date, status: l.status })))
       setLoads(unique)
       setPaystubs(paystubsRes.data ?? [])
       setFuel(fuelRes.data ?? [])
