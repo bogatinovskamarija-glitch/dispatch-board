@@ -47,16 +47,13 @@ export function useMonthlyAccountingSummary(year, company) {
     const to   = `${year}-12-31`
 
     async function fetchAll() {
-      const [loadsRes, paystubsRes, fuelRes, maintRes] = await Promise.all([
-        supabase
-          .from('loads')
-          .select('id,price,total_miles,pickup_date,date,company,status,truck_number')
-          // Mirror the weekly hook: pickup_date is the source of truth;
-          // fall back to date only when pickup_date is null.
-          // Filtering by date alone misses pre-booked loads (entry date ≠ pickup date).
-          .or(`and(pickup_date.gte.${from},pickup_date.lte.${to}),and(pickup_date.is.null,date.gte.${from},date.lte.${to})`)
-          // Override Supabase's default 1000-row cap — a full year can easily exceed it
-          .limit(10000),
+      // Two simple queries instead of a complex OR — avoids PostgREST and() grouping issues.
+      // byDate: loads entered this year (covers the vast majority).
+      // byPickup: pre-booked loads entered in a prior year but with pickup in this year.
+      const LOAD_COLS = 'id,price,total_miles,pickup_date,date,company,status,truck_number'
+      const [byDate, byPickup, paystubsRes, fuelRes, maintRes] = await Promise.all([
+        supabase.from('loads').select(LOAD_COLS).gte('date', from).lte('date', to).limit(10000),
+        supabase.from('loads').select(LOAD_COLS).not('pickup_date', 'is', null).gte('pickup_date', from).lte('pickup_date', to).limit(10000),
         supabase
           .from('paystubs')
           .select('id,grand_total,start_date,company')
@@ -71,7 +68,9 @@ export function useMonthlyAccountingSummary(year, company) {
           .lte('date', to)
           .limit(5000),
       ])
-      setLoads(loadsRes.data ?? [])
+      const merged = [...(byDate.data ?? []), ...(byPickup.data ?? [])]
+      const unique = [...new Map(merged.map(l => [l.id, l])).values()]
+      setLoads(unique)
       setPaystubs(paystubsRes.data ?? [])
       setFuel(fuelRes.data ?? [])
       setMaintenance(maintRes.data ?? [])
