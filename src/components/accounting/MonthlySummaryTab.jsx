@@ -767,7 +767,7 @@ export default function MonthlySummaryTab({ company }) {
   const [editManMonth, setEditManMonth] = useState(null)
   const [allTimeKey,   setAllTimeKey]   = useState(0)
 
-  const { months, loading }          = useMonthlyAccountingSummary(year, company)
+  const { months, loading, refetch } = useMonthlyAccountingSummary(year, company)
   const { entries: insEntries, getAmount, getEntry, setAmount } = useInsurance(year)
   const { entries: manEntries, getManual, getRawEntries, saveMonth } = useMonthlyManual(year)
   const { yearSummaries, loading: allTimeLoading } = useAllTimeSummary(company, allTimeKey)
@@ -837,6 +837,14 @@ export default function MonthlySummaryTab({ company }) {
         <button
           className="btn btn-ghost btn-xs"
           style={{ marginLeft: 12, fontSize: 12 }}
+          onClick={refetch}
+          title="Reload data from database"
+        >
+          ↻ Refresh
+        </button>
+        <button
+          className="btn btn-ghost btn-xs"
+          style={{ marginLeft: 8, fontSize: 12 }}
           onClick={() => printReport(year, monthsEnriched, totals, company)}
         >
           📄 Print / PDF

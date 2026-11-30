@@ -36,6 +36,9 @@ export function useMonthlyAccountingSummary(year, company) {
   const [fuel,        setFuel]        = useState([])
   const [maintenance, setMaintenance] = useState([])
   const [loading,     setLoading]     = useState(true)
+  const [tick,        setTick]        = useState(0)
+
+  const refetch = () => setTick(t => t + 1)
 
   useEffect(() => {
     if (!year) return
@@ -76,7 +79,7 @@ export function useMonthlyAccountingSummary(year, company) {
     }
 
     fetchAll()
-  }, [year, company])
+  }, [year, company, tick])
 
   const months = useMemo(() => {
     const NON_REVENUE = new Set(['home', 'broken', 'no_driver'])
@@ -153,5 +156,5 @@ export function useMonthlyAccountingSummary(year, company) {
     })
   }, [loads, paystubs, fuel, maintenance, company])
 
-  return { months, loading }
+  return { months, loading, refetch }
 }
