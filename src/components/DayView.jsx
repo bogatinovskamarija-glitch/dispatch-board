@@ -167,8 +167,9 @@ export default function DayView({ loads, loading, trucks, trailers, drivers, fle
   }
   function sortGroups(groups) {
     return [...groups].sort((a, b) => {
-      const aStatus = a[0]?._ghost ? 9 : (STATUS_PRIORITY[a[0]?.status] ?? 9)
-      const bStatus = b[0]?._ghost ? 9 : (STATUS_PRIORITY[b[0]?.status] ?? 9)
+      // Ghost rows (no load today) float to the very top — they need a booking or status
+      const aStatus = a[0]?._ghost ? -1 : (STATUS_PRIORITY[a[0]?.status] ?? 9)
+      const bStatus = b[0]?._ghost ? -1 : (STATUS_PRIORITY[b[0]?.status] ?? 9)
       return aStatus - bStatus
     })
   }
