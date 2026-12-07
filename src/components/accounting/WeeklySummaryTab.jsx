@@ -255,6 +255,14 @@ export default function WeeklySummaryTab({ company }) {
         <button className="btn btn-ghost btn-xs" style={{ marginLeft: 8 }} onClick={() => setAnchor(getThursdayWeek().start)}>
           This Week
         </button>
+        <button
+          className="btn btn-ghost btn-xs"
+          style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 4 }}
+          onClick={() => window.print()}
+          title="Export as PDF"
+        >
+          ⬇ PDF
+        </button>
       </div>
 
       {loading ? (

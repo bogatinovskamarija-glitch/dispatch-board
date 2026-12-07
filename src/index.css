@@ -1075,6 +1075,50 @@ textarea { resize: vertical; min-height: 60px; }
   .inv-loads-table th { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .inv-inline-edit { border: none !important; background: transparent !important; padding: 0 !important; margin: 0 !important; }
   .paystub-adddeds, .paystub-grand-print { page-break-inside: avoid; }
+
+  /* ── Weekly Summary PDF export ── */
+  /* Hide everything except the weekly summary content */
+  .topbar,
+  .filters-bar,
+  .sidebar,
+  .sidebar-overlay,
+  .modal-overlay,
+  .modal,
+  .fleet-modal { display: none !important; }
+
+  /* Hide the PDF button itself in the printout */
+  button[title="Export as PDF"] { display: none !important; }
+
+  /* Week nav: keep the date label, hide prev/next/this-week buttons */
+  .summary-week-nav .btn { display: none !important; }
+
+  /* Stat cards: force color printing */
+  .summary-card,
+  .summary-card.green,
+  .summary-card.blue,
+  .summary-card.red,
+  .summary-card.orange {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+    page-break-inside: avoid;
+  }
+
+  /* Tables: keep header colors, avoid orphaned rows */
+  .acct-table th {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .acct-table tr { page-break-inside: avoid; }
+
+  /* Expandable driver detail rows: collapse in print */
+  .driver-detail-row { display: none !important; }
+
+  /* Chart: allow it to scale on the page */
+  .summary-net-chart svg { width: 100% !important; }
+
+  /* Page breaks */
+  .summary-section { page-break-inside: avoid; }
+  .summary-wrap { padding: 0; max-width: 100%; }
 }
 
 /* ── YTD Summary ── */

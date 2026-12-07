@@ -99,8 +99,14 @@ function getField(task, ...names) {
 
 const IMAGE_EXTS = new Set(['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'heic'])
 
+const SUPABASE_URL      = import.meta.env.VITE_SUPABASE_URL
+const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY
+
 export async function fetchAttachmentBlob(url) {
-  const res = await fetch(url, { headers })
+  const proxyUrl = `${SUPABASE_URL}/functions/v1/clickup-attachment?url=${encodeURIComponent(url)}`
+  const res = await fetch(proxyUrl, {
+    headers: { Authorization: `Bearer ${SUPABASE_ANON_KEY}` },
+  })
   if (!res.ok) return null
   const blob = await res.blob()
   return URL.createObjectURL(blob)
