@@ -392,19 +392,42 @@ export async function fetchDriverLoads(driverName, startDate, endDate, dateField
     .from('loads')
     .select('*')
     .eq('driver_name', driverName)
-    .is('paid_at', null)           // exclude already-paid loads
+    .is('paid_at', null)
     .order(dateField, { ascending: true })
 
   if (profileType !== 'owner_operator') {
-    q = q.neq('status', 'tonu')   // company drivers are not paid for TONU loads
+    q = q.neq('status', 'tonu')
   }
 
   const { data, error } = await q
   if (error) throw new Error(error.message)
-  return (data ?? []).filter(l => {
+
+  const primaryLoads = (data ?? []).filter(l => {
     const d = l[dateField] || l.date
     return d >= startDate && d <= endDate
   })
+
+  // Also fetch loads where this driver did a recovery (truck broke down, they finished the load)
+  let rq = supabase
+    .from('loads')
+    .select('*')
+    .eq('recovery_driver_name', driverName)
+    .is('paid_at', null)
+    .order(dateField, { ascending: true })
+
+  const { data: rData } = await rq
+  const recoveryLoads = (rData ?? [])
+    .filter(l => {
+      const d = l[dateField] || l.date
+      return d >= startDate && d <= endDate
+    })
+    .map(l => ({ ...l, _isRecovery: true }))
+
+  // Merge: recovery loads that aren't already in primaryLoads (by id)
+  const primaryIds = new Set(primaryLoads.map(l => l.id))
+  const newRecovery = recoveryLoads.filter(l => !primaryIds.has(l.id))
+
+  return [...primaryLoads, ...newRecovery]
 }
 
 // ── YTD summary ───────────────────────────────────────────────────────────

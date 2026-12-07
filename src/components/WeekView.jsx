@@ -291,6 +291,11 @@ export default function WeekView({ loads, loading, weekStart, today, onLoadClick
                     {dpm(l.price, l.total_miles) && <span className="gantt-dpm">{dpm(l.price, l.total_miles)}</span>}
                   </div>
                 )}
+                {l.recovery_driver_name && (
+                  <div style={{ fontSize: 9, fontWeight: 700, color: '#7C3AED', background: '#EDE9FE', borderRadius: 3, padding: '1px 4px', marginTop: 2, display: 'inline-block', lineHeight: 1.4 }}>
+                    ⚡ {l.recovery_driver_name}
+                  </div>
+                )}
               </div>
             )
           })}

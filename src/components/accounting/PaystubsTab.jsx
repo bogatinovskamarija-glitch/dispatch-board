@@ -229,6 +229,10 @@ export default function PaystubsTab({ drivers, company }) {
 
   // Helper: build the initial pay entry for a single load
   function initLoadPayEntry(l) {
+    // Recovery loads: pay is the agreed recovery_pay amount, not the normal rate
+    if (l._isRecovery) {
+      return { amount: String(l.recovery_pay || ''), emptyMiles: String(l.empty_miles || ''), _isRecovery: true }
+    }
     if (isOO) {
       return { amount: String(l.price || ''), emptyMiles: String(l.empty_miles || '') }
     } else if (isPerMile) {
@@ -760,7 +764,12 @@ export default function PaystubsTab({ drivers, company }) {
                         }}
                       >✕</button>
                     </td>
-                    <td>{l.load_number || '—'}</td>
+                    <td>
+                      {l.load_number || '—'}
+                      {l._isRecovery && (
+                        <span title={`Recovery load — original driver: ${l.driver_name}`} style={{ display: 'inline-block', marginLeft: 4, fontSize: 10, fontWeight: 700, color: '#7C3AED', background: '#EDE9FE', borderRadius: 3, padding: '0 4px', verticalAlign: 'middle' }}>⚡ Recovery</span>
+                      )}
+                    </td>
                     <td>{l.pickup_date  || l.date || '—'}</td>
                     <td>{l.delivery_date || '—'}</td>
                     <td className="acct-route">

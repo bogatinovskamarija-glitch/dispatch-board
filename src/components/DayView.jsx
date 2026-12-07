@@ -362,6 +362,11 @@ export default function DayView({ loads, loading, trucks, trailers, drivers, fle
             {load.driver_name && (
               <AlertBadge name={load.driver_name} clickupId={load.driver_clickup_id} company={load.company} />
             )}
+            {load.recovery_driver_name && (
+              <div title={`Recovery: ${load.recovery_driver_name}`} style={{ fontSize: 10, fontWeight: 700, color: '#7C3AED', background: '#EDE9FE', borderRadius: 4, padding: '1px 5px', marginTop: 2, display: 'inline-block' }}>
+                ⚡ Recovery: {load.recovery_driver_name}
+              </div>
+            )}
           </div>
         </td>
 

@@ -25,6 +25,7 @@ const BLANK = {
   phone: '', zip: '', load_number: '', broker: '',
   total_miles: '', empty_miles: '', price: '', safety_notes: '', notes: '', hometown: '',
   flat_rate_pay: false, flat_rate_amount: '',
+  recovery_driver_name: '', recovery_pay: '',
   stops: DEFAULT_STOPS,
 }
 
@@ -46,11 +47,13 @@ export default function LoadModal({ load, date, drivers, trucks, trailers, fleet
     if (load) {
       setForm({
         ...BLANK, ...load,
-        total_miles:       load.total_miles       ?? '',
-        price:             load.price             ?? '',
-        flat_rate_pay:     load.flat_rate_pay     ?? false,
-        flat_rate_amount:  load.flat_rate_amount  ?? '',
-        stops:             stopsFromLoad(load),
+        total_miles:            load.total_miles            ?? '',
+        price:                  load.price                  ?? '',
+        flat_rate_pay:          load.flat_rate_pay          ?? false,
+        flat_rate_amount:       load.flat_rate_amount       ?? '',
+        recovery_driver_name:   load.recovery_driver_name   ?? '',
+        recovery_pay:           load.recovery_pay           ?? '',
+        stops:                  stopsFromLoad(load),
       })
     } else {
       setForm({ ...BLANK, date })
@@ -168,6 +171,8 @@ export default function LoadModal({ load, date, drivers, trucks, trailers, fleet
         price:            form.price            ? Number(form.price)            : null,
         flat_rate_pay:    form.flat_rate_pay    || false,
         flat_rate_amount: form.flat_rate_pay && form.flat_rate_amount ? Number(form.flat_rate_amount) : null,
+        recovery_driver_name: form.recovery_driver_name?.trim() || null,
+        recovery_pay:         form.recovery_driver_name?.trim() && form.recovery_pay ? Number(form.recovery_pay) : null,
         date:             form.date || date,
       }
 
@@ -476,6 +481,41 @@ export default function LoadModal({ load, date, drivers, trucks, trailers, fleet
                         />
                       </div>
                     )}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* RECOVERY */}
+            <div className="form-section">
+              <div className="form-section-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <span>Recovery</span>
+                <span style={{ fontSize: 11, color: '#6B7280', fontWeight: 400 }}>— fill in if another driver completed this load</span>
+              </div>
+              <div className="form-grid">
+                <div className="form-group">
+                  <label>Recovery Driver</label>
+                  <select
+                    value={form.recovery_driver_name}
+                    onChange={e => set('recovery_driver_name', e.target.value)}
+                  >
+                    <option value="">None</option>
+                    {drivers.map(d => (
+                      <option key={d.id} value={d.name}>{d.name}</option>
+                    ))}
+                  </select>
+                </div>
+                {form.recovery_driver_name && (
+                  <div className="form-group">
+                    <label>Recovery Pay ($)</label>
+                    <input
+                      type="number"
+                      placeholder="0.00"
+                      step="0.01"
+                      value={form.recovery_pay}
+                      onChange={e => set('recovery_pay', e.target.value)}
+                      style={{ borderColor: '#7C3AED', boxShadow: '0 0 0 2px #EDE9FE' }}
+                    />
                   </div>
                 )}
               </div>
