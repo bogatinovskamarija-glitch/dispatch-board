@@ -151,6 +151,28 @@ export default function WeekView({ loads, loading, weekStart, today, onLoadClick
     })
     caratRows = fleet.filter(e => e.company === 'carat').map(applyHistoricalDriver)
     proRows   = fleet.filter(e => e.company === 'pro_freight').map(applyHistoricalDriver)
+
+    // Also include loads whose truck is no longer in the active fleet (retired trucks)
+    const activeTruckNums = new Set(fleet.map(e => e.truck_number))
+    const retiredTruckMap = new Map()
+    for (const l of loads) {
+      if (!l.truck_number || activeTruckNums.has(l.truck_number)) continue
+      if (!retiredTruckMap.has(l.truck_number)) {
+        retiredTruckMap.set(l.truck_number, {
+          id:             l.truck_number,
+          truck_number:   l.truck_number,
+          equipment_type: l.equipment_type,
+          trailer_number: l.trailer_number,
+          driver_name:    loadDriverMap.get(l.truck_number) ?? l.driver_name,
+          company:        l.company,
+          _retired:       true,
+        })
+      }
+    }
+    for (const row of retiredTruckMap.values()) {
+      if (row.company === 'carat')       caratRows = [...caratRows, row]
+      else if (row.company === 'pro_freight') proRows = [...proRows, row]
+    }
   } else {
     const truckMap = new Map()
     for (const l of loads) {

@@ -152,8 +152,29 @@ export default function DayView({ loads, loading, trucks, trailers, drivers, fle
     proFreight = proFreight.filter(r => statusFilter.includes(r.status))
   }
 
-  const caratGroups      = groupByTruck(carat)
-  const proFreightGroups = groupByTruck(proFreight)
+  // Sort truck groups by status so the most actionable trucks appear first:
+  // Empty (needs a load) → active loads → parked/offline
+  const STATUS_PRIORITY = {
+    empty:       0,
+    covered:     1,
+    at_pickup:   2,
+    at_delivery: 3,
+    prebooked:   4,
+    tonu:        5,
+    home:        6,
+    broken:      7,
+    no_driver:   8,
+  }
+  function sortGroups(groups) {
+    return [...groups].sort((a, b) => {
+      const aStatus = a[0]?._ghost ? 9 : (STATUS_PRIORITY[a[0]?.status] ?? 9)
+      const bStatus = b[0]?._ghost ? 9 : (STATUS_PRIORITY[b[0]?.status] ?? 9)
+      return aStatus - bStatus
+    })
+  }
+
+  const caratGroups      = sortGroups(groupByTruck(carat))
+  const proFreightGroups = sortGroups(groupByTruck(proFreight))
 
   // Prefill for chain / ghost add — equipment + driver, no id
   function chainPrefill(load) {
