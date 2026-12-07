@@ -23,7 +23,7 @@ export default function SelectCell({ value, options, onChange, placeholder = 'â€
     setSearch('')
   }
 
-  const label = options.find(o => o.value === value)?.label ?? placeholder
+  const label = options.find(o => o.value === value)?.label ?? (value || placeholder)
 
   return (
     <div className="select-cell" ref={ref} onClick={() => setOpen(o => !o)}>

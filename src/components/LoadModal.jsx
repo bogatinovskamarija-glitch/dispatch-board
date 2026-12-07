@@ -227,6 +227,10 @@ export default function LoadModal({ load, date, drivers, trucks, trailers, fleet
                   <label>Truck #</label>
                   <select value={form.truck_number} onChange={onTruckChange}>
                     <option value="">Select truck…</option>
+                    {/* Show retired truck as a disabled option so the saved value is visible */}
+                    {form.truck_number && !trucks.find(t => t.truckNumber === form.truck_number) && (
+                      <option value={form.truck_number} disabled>{form.truck_number} (inactive)</option>
+                    )}
                     {trucks.map(t => (
                       <option key={t.id} value={t.truckNumber}>{t.truckNumber}</option>
                     ))}
