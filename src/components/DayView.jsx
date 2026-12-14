@@ -24,6 +24,7 @@ export default function DayView({ loads, loading, trucks, trailers, drivers, fle
   // Empty set = all groups open by default so dispatch sees everything on load.
   const [collapsed,   setCollapsed]   = useState(new Set())
   const [alertDriver, setAlertDriver] = useState(null)  // { name, clickupId, company } | null
+  const [sortMode,    setSortMode]    = useState('truck') // 'truck' | 'status'
 
   const { getNote, saveNote, clearNote } = useDriverNotes()
 
@@ -166,8 +167,17 @@ export default function DayView({ loads, loading, trucks, trailers, drivers, fle
     no_driver:   8,
   }
   function sortGroups(groups) {
+    if (sortMode === 'truck') {
+      return [...groups].sort((a, b) => {
+        const aN = a[0]?.truck_number ?? ''
+        const bN = b[0]?.truck_number ?? ''
+        const aNum = parseInt(aN, 10)
+        const bNum = parseInt(bN, 10)
+        if (!isNaN(aNum) && !isNaN(bNum)) return aNum - bNum
+        return aN.localeCompare(bN)
+      })
+    }
     return [...groups].sort((a, b) => {
-      // Ghost rows (no load today) float to the very top — they need a booking or status
       const aStatus = a[0]?._ghost ? -1 : (STATUS_PRIORITY[a[0]?.status] ?? 9)
       const bStatus = b[0]?._ghost ? -1 : (STATUS_PRIORITY[b[0]?.status] ?? 9)
       return aStatus - bStatus
@@ -542,6 +552,29 @@ export default function DayView({ loads, loading, trucks, trailers, drivers, fle
   return (
     <Fragment>
     <div className="table-wrap">
+      <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', padding: '4px 8px 2px', gap: 4 }}>
+        <span style={{ fontSize: 11, color: '#6B7280' }}>Sort by:</span>
+        <button
+          onClick={() => setSortMode('truck')}
+          style={{
+            fontSize: 11, padding: '2px 8px', borderRadius: 4, cursor: 'pointer',
+            background: sortMode === 'truck' ? '#1D4ED8' : '#F3F4F6',
+            color: sortMode === 'truck' ? '#fff' : '#374151',
+            border: sortMode === 'truck' ? '1px solid #1D4ED8' : '1px solid #D1D5DB',
+            fontWeight: sortMode === 'truck' ? 600 : 400,
+          }}
+        >Truck #</button>
+        <button
+          onClick={() => setSortMode('status')}
+          style={{
+            fontSize: 11, padding: '2px 8px', borderRadius: 4, cursor: 'pointer',
+            background: sortMode === 'status' ? '#1D4ED8' : '#F3F4F6',
+            color: sortMode === 'status' ? '#fff' : '#374151',
+            border: sortMode === 'status' ? '1px solid #1D4ED8' : '1px solid #D1D5DB',
+            fontWeight: sortMode === 'status' ? 600 : 400,
+          }}
+        >Status</button>
+      </div>
       <table>
         <thead>
           <tr>
