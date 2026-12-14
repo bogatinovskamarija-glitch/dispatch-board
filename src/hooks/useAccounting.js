@@ -528,12 +528,28 @@ export function usePaystubHistory(company = 'all') {
 
 // ── Loads belonging to a saved paystub ────────────────────────────────────
 export async function fetchPaystubLoads(paystubId) {
-  const { data, error } = await supabase
-    .from('loads')
-    .select('*')
-    .eq('paystub_id', paystubId)
+  // For team (driver 2) paystubs the loads are stored in team_load_ids
+  const { data: ps } = await supabase.from('paystubs').select('team_load_ids').eq('id', paystubId).single()
+  let q = supabase.from('loads').select('*')
+  if (ps?.team_load_ids?.length) {
+    q = q.in('id', ps.team_load_ids)
+  } else {
+    q = q.eq('paystub_id', paystubId)
+  }
+  const { data, error } = await q
   if (error) throw new Error(error.message)
   return data ?? []
+}
+
+// ── Create team (driver 2) paystub — does not mark loads paid, stores load IDs ──
+export async function createTeamPaystub(paystubData, loadIds) {
+  const { data: paystub, error: psErr } = await supabase
+    .from('paystubs')
+    .insert([{ ...paystubData, team_load_ids: loadIds }])
+    .select()
+    .single()
+  if (psErr) throw new Error(psErr.message)
+  return paystub
 }
 
 // ── Update an existing paystub record (optionally link new loads to it) ──

@@ -1,5 +1,5 @@
 import { useState, useMemo } from 'react'
-import { fetchDriverLoads, createPaystub, updatePaystub, usePaystubHistory, fetchPaystubLoads, useYTDSummary } from '../../hooks/useAccounting'
+import { fetchDriverLoads, createPaystub, createTeamPaystub, updatePaystub, usePaystubHistory, fetchPaystubLoads, useYTDSummary } from '../../hooks/useAccounting'
 import { fetchDriverLedgerEntries, markLedgerEntriesApplied, EXPENSE_CONFIG } from '../../hooks/useLedger'
 import { useDriverProfiles } from '../../hooks/useDriverProfiles'
 import DriversPanel from './DriversPanel'
@@ -159,6 +159,13 @@ export default function PaystubsTab({ drivers, company }) {
   const [fuelTotal,       setFuelTotal]       = useState('')
   const [fuelText,        setFuelText]        = useState('')
   const [fuelOpen,        setFuelOpen]        = useState(true)
+
+  // ── Team driver mode ─────────────────────────────────────────────────────
+  const [teamMode,         setTeamMode]         = useState(false)
+  const [driver2Name,      setDriver2Name]      = useState('')
+  const [splitPct,         setSplitPct]         = useState(50)
+  const [driver2Deductions, setDriver2Deductions] = useState([{ ...BLANK_LINE }])
+  const [driver2Additions,  setDriver2Additions]  = useState([{ ...BLANK_LINE }])
 
   // ── Get active profile for selected driver ───────────────────────────────
   const profile = useMemo(() =>
@@ -325,10 +332,19 @@ export default function PaystubsTab({ drivers, company }) {
     return da < db ? -1 : da > db ? 1 : 0
   })
 
-  const loadTotal = isFlatRate
+  const rawLoadTotal = isFlatRate
     ? (Number(profile?.pay_rate) || 0)
     : loads.reduce((s, l) => s + (Number(loadPay[l.id]?.amount) || 0), 0)
+
+  // Team split fractions (driver 1 gets splitPct%, driver 2 gets the rest)
+  const d1Frac = teamMode ? splitPct / 100 : 1
+  const d2Frac = teamMode ? (100 - splitPct) / 100 : 0
+
+  const loadTotal  = rawLoadTotal * d1Frac
+  const d2LoadTotal = rawLoadTotal * d2Frac
+
   const addTotal  = additions.reduce((s, a) => s + (Number(a.amount) || 0), 0)
+  const d2AddTotal = driver2Additions.reduce((s, a) => s + (Number(a.amount) || 0), 0)
 
   // Commission auto-calc for OO — applies to commissionable deduction row
   const commissionAmt = isOO ? (loadTotal * (Number(commissionPct) || 0) / 100) : 0
@@ -342,37 +358,91 @@ export default function PaystubsTab({ drivers, company }) {
   const dedTotal  = effectiveDeds.reduce((s, d) => s + (Number(d.amount) || 0), 0)
   const grandTotal = loadTotal + addTotal - dedTotal
 
+  // Driver 2 totals
+  const d2DedTotal  = driver2Deductions.reduce((s, d) => s + (Number(d.amount) || 0), 0)
+  const d2GrandTotal = d2LoadTotal + d2AddTotal - d2DedTotal
+
   const selectedDriver = drivers.find(d => d.name === driverName) || {}
   const driverCompany  = loads[0]?.company || profile?.company || 'carat'
 
+  // Scale loadPay amounts by a fraction (for team split)
+  function scaleLoadPay(fraction) {
+    return Object.fromEntries(
+      Object.entries(loadPay).map(([id, pay]) => [
+        id,
+        { ...pay, amount: (Number(pay.amount) * fraction).toFixed(2) },
+      ])
+    )
+  }
+
   // ── Mark paystub as paid (or save edits) ────────────────────────────────
   async function handleMarkPaid() {
-    const paystubData = {
-      driver_name:    driverName,
-      company:        driverCompany,
-      start_date:     startDate,
-      end_date:       endDate,
-      load_total:     loadTotal,
-      grand_total:    grandTotal,
-      commission_pct: isOO ? Number(commissionPct) : null,
-      additions:      additions.filter(a => a.label || a.amount),
-      deductions:     effectiveDeds.filter(d => d.label || d.amount),
-      load_pay:       loadPay,
-      fuel_text:      (isOO && fuelText) ? fuelText : null,
-    }
-    if (editingPaystubId) {
-      const baseIds    = new Set(editingBaseLoads.map(l => l.id))
-      const newLoadIds = loads.filter(l => !baseIds.has(l.id)).map(l => l.id)
-      await updatePaystub(editingPaystubId, paystubData, newLoadIds)
-      // Mark any newly staged ledger entries as applied to this paystub
-      await markLedgerEntriesApplied([...stagedLedgerIds], editingPaystubId)
-      setEditingPaystubId(null)
-      setEditingBaseLoads([])
+    const loadIds = loads.map(l => l.id)
+
+    if (teamMode && driver2Name) {
+      // ── Team mode: create two separate paystubs ──
+      const d1LoadPay = scaleLoadPay(d1Frac)
+      const d2LoadPay = scaleLoadPay(d2Frac)
+
+      const d1Data = {
+        driver_name: driverName,
+        company:     driverCompany,
+        start_date:  startDate,
+        end_date:    endDate,
+        load_total:  loadTotal,
+        grand_total: grandTotal,
+        additions:   additions.filter(a => a.label || a.amount),
+        deductions:  effectiveDeds.filter(d => d.label || d.amount),
+        load_pay:    d1LoadPay,
+        split_pct:   splitPct,
+      }
+      const d2Data = {
+        driver_name: driver2Name,
+        company:     driverCompany,
+        start_date:  startDate,
+        end_date:    endDate,
+        load_total:  d2LoadTotal,
+        grand_total: d2GrandTotal,
+        additions:   driver2Additions.filter(a => a.label || a.amount),
+        deductions:  driver2Deductions.filter(d => d.label || d.amount),
+        load_pay:    d2LoadPay,
+        split_pct:   100 - splitPct,
+      }
+
+      // Driver 1 marks loads as paid
+      const ps1 = await createPaystub(d1Data, loadIds)
+      await markLedgerEntriesApplied([...stagedLedgerIds], ps1.id)
+      // Driver 2 uses team_load_ids (loads already marked paid by driver 1)
+      await createTeamPaystub(d2Data, loadIds)
+
     } else {
-      const savedPaystub = await createPaystub(paystubData, loads.map(l => l.id))
-      // Mark only staged entries (ones the user clicked "Add to Paystub" for)
-      await markLedgerEntriesApplied([...stagedLedgerIds], savedPaystub.id)
+      // ── Normal (single driver) mode ──
+      const paystubData = {
+        driver_name:    driverName,
+        company:        driverCompany,
+        start_date:     startDate,
+        end_date:       endDate,
+        load_total:     loadTotal,
+        grand_total:    grandTotal,
+        commission_pct: isOO ? Number(commissionPct) : null,
+        additions:      additions.filter(a => a.label || a.amount),
+        deductions:     effectiveDeds.filter(d => d.label || d.amount),
+        load_pay:       loadPay,
+        fuel_text:      (isOO && fuelText) ? fuelText : null,
+      }
+      if (editingPaystubId) {
+        const baseIds    = new Set(editingBaseLoads.map(l => l.id))
+        const newLoadIds = loads.filter(l => !baseIds.has(l.id)).map(l => l.id)
+        await updatePaystub(editingPaystubId, paystubData, newLoadIds)
+        await markLedgerEntriesApplied([...stagedLedgerIds], editingPaystubId)
+        setEditingPaystubId(null)
+        setEditingBaseLoads([])
+      } else {
+        const savedPaystub = await createPaystub(paystubData, loadIds)
+        await markLedgerEntriesApplied([...stagedLedgerIds], savedPaystub.id)
+      }
     }
+
     setPendingLedger([])
     setSelectedLedgerIds(new Set())
     setStagedLedgerIds(new Set())
@@ -384,6 +454,8 @@ export default function PaystubsTab({ drivers, company }) {
     setLoadPay({})
     setAdditions([{ ...BLANK_LINE }])
     setDeductions([{ ...BLANK_LINE }])
+    setDriver2Additions([{ ...BLANK_LINE }])
+    setDriver2Deductions([{ ...BLANK_LINE }])
     setFuelTotal('')
     setFuelText('')
     setPsTab('history')
@@ -678,7 +750,7 @@ export default function PaystubsTab({ drivers, company }) {
       {/* ── Generate Paystub Controls ── */}
       <div className="paystub-controls">
         <div className="form-group">
-          <label>Driver</label>
+          <label>Driver {teamMode && <span style={{ color: '#0369A1', fontWeight: 400, fontSize: 11 }}>1</span>}</label>
           <input
             list="ps-driver-list"
             value={driverName}
@@ -691,6 +763,51 @@ export default function PaystubsTab({ drivers, company }) {
             {drivers.filter(d => !profiles.find(p => p.driver_name === d.name)).map(d => <option key={d.id} value={d.name} />)}
           </datalist>
         </div>
+
+        {/* Team Driver toggle */}
+        <div className="form-group" style={{ justifyContent: 'flex-end' }}>
+          <label>&nbsp;</label>
+          <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, cursor: 'pointer', userSelect: 'none' }}>
+            <input type="checkbox" checked={teamMode} onChange={e => {
+              setTeamMode(e.target.checked)
+              if (!e.target.checked) { setDriver2Name(''); setDriver2Deductions([{ ...BLANK_LINE }]); setDriver2Additions([{ ...BLANK_LINE }]) }
+            }} />
+            Team Driver
+          </label>
+        </div>
+
+        {teamMode && (
+          <>
+            <div className="form-group">
+              <label style={{ color: '#0369A1' }}>Driver 2</label>
+              <input
+                list="ps-driver2-list"
+                value={driver2Name}
+                onChange={e => setDriver2Name(e.target.value)}
+                placeholder="Second driver name…"
+                className="paystub-driver-input"
+                style={{ borderColor: '#0369A1' }}
+              />
+              <datalist id="ps-driver2-list">
+                {profiles.map(p => <option key={p.id} value={p.driver_name} />)}
+                {drivers.filter(d => !profiles.find(p => p.driver_name === d.name)).map(d => <option key={d.id} value={d.name} />)}
+              </datalist>
+            </div>
+            <div className="form-group">
+              <label>Split %</label>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                <input
+                  type="number" min="1" max="99" value={splitPct}
+                  onChange={e => setSplitPct(Math.max(1, Math.min(99, Number(e.target.value))))}
+                  style={{ width: 60, fontSize: 13 }}
+                />
+                <span style={{ fontSize: 11, color: '#6B7280', whiteSpace: 'nowrap' }}>
+                  D1: {splitPct}% / D2: {100 - splitPct}%
+                </span>
+              </div>
+            </div>
+          </>
+        )}
         {profile && (
           <div className="paystub-profile-badge">
             <span className={`profile-badge ${isOO ? 'badge-oo' : 'badge-co'}`}>
@@ -839,8 +956,9 @@ export default function PaystubsTab({ drivers, company }) {
               <tr>
                 <td colSpan={isFlatRate ? 4 : isPerMile ? 9 : 7} className="acct-subtotal-label">
                   {isFlatRate ? 'Weekly Flat Rate' : 'Sub-Total'}
+                  {teamMode && <span style={{ marginLeft: 8, fontSize: 11, color: '#6B7280', fontWeight: 400 }}>Total: {fmt(rawLoadTotal)} · D1 ({splitPct}%): {fmt(loadTotal)} · D2 ({100-splitPct}%): {fmt(d2LoadTotal)}</span>}
                 </td>
-                <td className="acct-subtotal-val">{fmt(loadTotal)}</td>
+                <td className="acct-subtotal-val">{fmt(rawLoadTotal)}</td>
               </tr>
             </tfoot>
           </table>
@@ -919,12 +1037,19 @@ export default function PaystubsTab({ drivers, company }) {
           )}
 
           {/* ── Additions & Deductions ── */}
+          {teamMode && (
+            <div style={{ background: '#EFF6FF', border: '1px solid #BFDBFE', borderRadius: 8, padding: '8px 14px', marginBottom: 10, fontSize: 12, color: '#1D4ED8', display: 'flex', gap: 16, alignItems: 'center' }}>
+              <strong>Team Driver Mode</strong>
+              <span>· {driverName || 'Driver 1'} gets {splitPct}% · {driver2Name || 'Driver 2'} gets {100 - splitPct}%</span>
+              <span>· Add separate deductions below for each driver</span>
+            </div>
+          )}
           <div className="adddeds-grid">
 
             {/* Additions */}
             <div className="addded-section">
               <div className="addded-header">
-                <span>Additions</span>
+                <span>{teamMode ? `${driverName || 'Driver 1'} — Additions` : 'Additions'}</span>
                 <button className="btn btn-ghost btn-xs" onClick={() => addLine(setAdditions)}>+ Add</button>
               </div>
               {additions.map((a, i) => (
@@ -941,7 +1066,7 @@ export default function PaystubsTab({ drivers, company }) {
             {/* Deductions */}
             <div className="addded-section">
               <div className="addded-header">
-                <span>Deductions</span>
+                <span>{teamMode ? `${driverName || 'Driver 1'} — Deductions` : 'Deductions'}</span>
                 <button className="btn btn-ghost btn-xs" onClick={() => addLine(setDeductions)}>+ Add</button>
               </div>
 
@@ -1001,6 +1126,52 @@ export default function PaystubsTab({ drivers, company }) {
             <span>Balance / Notes</span>
           </div>
 
+          {/* ── Driver 2 Additions & Deductions (team mode) ── */}
+          {teamMode && (
+            <>
+              <div style={{ marginTop: 16, marginBottom: 6, fontWeight: 600, fontSize: 13, color: '#0369A1', borderBottom: '2px solid #BAE6FD', paddingBottom: 4 }}>
+                {driver2Name || 'Driver 2'} — Deductions &amp; Additions
+              </div>
+              <div className="adddeds-grid">
+                <div className="addded-section">
+                  <div className="addded-header">
+                    <span>{driver2Name || 'Driver 2'} — Additions</span>
+                    <button className="btn btn-ghost btn-xs" onClick={() => addLine(setDriver2Additions)}>+ Add</button>
+                  </div>
+                  {driver2Additions.map((a, i) => (
+                    <div key={i} className="addded-row addded-row-3">
+                      <input placeholder="Description" value={a.label} onChange={e => updateLine(driver2Additions, setDriver2Additions, i, 'label', e.target.value)} />
+                      <input type="number" placeholder="0.00" value={a.amount} onChange={e => updateLine(driver2Additions, setDriver2Additions, i, 'amount', e.target.value)} />
+                      <input placeholder="Balance" value={a.balance} onChange={e => updateLine(driver2Additions, setDriver2Additions, i, 'balance', e.target.value)} />
+                      {driver2Additions.length > 1 && <button className="stop-remove" onClick={() => removeLine(driver2Additions, setDriver2Additions, i)}>✕</button>}
+                    </div>
+                  ))}
+                  {d2AddTotal > 0 && <div className="addded-total">+{fmt(d2AddTotal)}</div>}
+                </div>
+                <div className="addded-section">
+                  <div className="addded-header">
+                    <span>{driver2Name || 'Driver 2'} — Deductions</span>
+                    <button className="btn btn-ghost btn-xs" onClick={() => addLine(setDriver2Deductions)}>+ Add</button>
+                  </div>
+                  {driver2Deductions.map((d, i) => (
+                    <div key={i} className="addded-row addded-row-3">
+                      <input placeholder="Description" value={d.label} onChange={e => updateLine(driver2Deductions, setDriver2Deductions, i, 'label', e.target.value)} />
+                      <input type="number" placeholder="0.00" value={d.amount} onChange={e => updateLine(driver2Deductions, setDriver2Deductions, i, 'amount', e.target.value)} />
+                      <input placeholder="Balance" value={d.balance} onChange={e => updateLine(driver2Deductions, setDriver2Deductions, i, 'balance', e.target.value)} />
+                      {driver2Deductions.length > 1 && <button className="stop-remove" onClick={() => removeLine(driver2Deductions, setDriver2Deductions, i)}>✕</button>}
+                    </div>
+                  ))}
+                  {d2DedTotal > 0 && <div className="addded-total" style={{ color: '#DC2626' }}>-{fmt(d2DedTotal)}</div>}
+                </div>
+              </div>
+              <div className="addded-col-labels">
+                <span>Description</span>
+                <span>Amount ($)</span>
+                <span>Balance / Notes</span>
+              </div>
+            </>
+          )}
+
           {/* ── Fuel Transactions (OO only) ── */}
           {isOO && (
             <div className="fuel-section">
@@ -1038,14 +1209,32 @@ export default function PaystubsTab({ drivers, company }) {
           )}
 
           {/* ── Grand Total ── */}
-          <div className="paystub-grand-total">
-            <span>Grand Total</span>
-            <span className="paystub-grand-amount">{fmt(grandTotal)}</span>
-          </div>
+          {teamMode ? (
+            <div style={{ display: 'flex', gap: 12, marginTop: 16, flexWrap: 'wrap' }}>
+              <div className="paystub-grand-total" style={{ flex: 1, minWidth: 220 }}>
+                <span style={{ color: '#1D4ED8' }}>{driverName || 'Driver 1'} Net</span>
+                <span className="paystub-grand-amount">{fmt(grandTotal)}</span>
+              </div>
+              <div className="paystub-grand-total" style={{ flex: 1, minWidth: 220 }}>
+                <span style={{ color: '#0369A1' }}>{driver2Name || 'Driver 2'} Net</span>
+                <span className="paystub-grand-amount">{fmt(d2GrandTotal)}</span>
+              </div>
+            </div>
+          ) : (
+            <div className="paystub-grand-total">
+              <span>Grand Total</span>
+              <span className="paystub-grand-amount">{fmt(grandTotal)}</span>
+            </div>
+          )}
 
           <div className="paystub-actions">
-            <button className="btn btn-primary" onClick={() => setShowPrint(true)}>
-              Generate Paystub
+            <button
+              className="btn btn-primary"
+              onClick={() => setShowPrint(true)}
+              disabled={teamMode && !driver2Name}
+              title={teamMode && !driver2Name ? 'Enter Driver 2 name first' : ''}
+            >
+              {teamMode ? 'Preview & Generate Team Paystubs' : 'Generate Paystub'}
             </button>
           </div>
         </>
@@ -1058,12 +1247,13 @@ export default function PaystubsTab({ drivers, company }) {
           startDate={startDate}
           endDate={endDate}
           loads={sortedLoads}
-          loadPay={loadPay}
+          loadPay={teamMode ? scaleLoadPay(d1Frac) : loadPay}
           additions={additions.filter(a => a.label || a.amount)}
           deductions={effectiveDeds.filter(d => d.label || d.amount)}
           commissionPct={isOO ? commissionPct : null}
           fuelText={isOO && fuelText ? fuelText : null}
           company={driverCompany}
+          teamInfo={teamMode ? { driver2: driver2Name, splitPct, d2GrandTotal } : null}
           isEdit={!!editingPaystubId}
           onMarkPaid={handleMarkPaid}
           onClose={() => setShowPrint(false)}

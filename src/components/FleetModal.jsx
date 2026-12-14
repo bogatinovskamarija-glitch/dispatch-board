@@ -10,6 +10,9 @@ const BLANK = {
   driver_name: '',
   driver_clickup_id: '',
   phone: '',
+  driver2_name: '',
+  driver2_clickup_id: '',
+  driver2_phone: '',
   sort_order: 0,
 }
 
@@ -25,14 +28,17 @@ export default function FleetModal({ fleet, drivers, onAdd, onUpdate, onRemove, 
     setShowAdd(false)
     setEditId(entry.id)
     setForm({
-      company:          entry.company,
-      truck_number:     entry.truck_number     ?? '',
-      trailer_number:   entry.trailer_number   ?? '',
-      equipment_type:   entry.equipment_type   ?? 'REEF',
-      driver_name:      entry.driver_name      ?? '',
-      driver_clickup_id:entry.driver_clickup_id?? '',
-      phone:            entry.phone            ?? '',
-      sort_order:       entry.sort_order       ?? 0,
+      company:           entry.company,
+      truck_number:      entry.truck_number      ?? '',
+      trailer_number:    entry.trailer_number    ?? '',
+      equipment_type:    entry.equipment_type    ?? 'REEF',
+      driver_name:       entry.driver_name       ?? '',
+      driver_clickup_id: entry.driver_clickup_id ?? '',
+      phone:             entry.phone             ?? '',
+      driver2_name:      entry.driver2_name      ?? '',
+      driver2_clickup_id:entry.driver2_clickup_id?? '',
+      driver2_phone:     entry.driver2_phone     ?? '',
+      sort_order:        entry.sort_order        ?? 0,
     })
   }
 
@@ -73,6 +79,18 @@ export default function FleetModal({ fleet, drivers, onAdd, onUpdate, onRemove, 
     }
   }
 
+  function pickDriver2(name) {
+    const d = drivers.find(d => d.name === name)
+    set('driver2_name', name)
+    if (d) {
+      set('driver2_clickup_id', d.id)
+      set('driver2_phone', d.phone || '')
+    } else {
+      set('driver2_clickup_id', '')
+      set('driver2_phone', '')
+    }
+  }
+
   const carat      = fleet.filter(e => e.company === 'carat')
   const proFreight = fleet.filter(e => e.company === 'pro_freight')
 
@@ -82,8 +100,21 @@ export default function FleetModal({ fleet, drivers, onAdd, onUpdate, onRemove, 
         <td style={{ fontWeight: 600 }}>{entry.truck_number  || '—'}</td>
         <td>{entry.trailer_number  || '—'}</td>
         <td>{entry.equipment_type  || '—'}</td>
-        <td>{entry.driver_name     || <span style={{ color: '#9CA3AF', fontStyle: 'italic' }}>No driver</span>}</td>
-        <td>{entry.phone           || '—'}</td>
+        <td>
+          <div>{entry.driver_name || <span style={{ color: '#9CA3AF', fontStyle: 'italic' }}>No driver</span>}</div>
+          {entry.driver2_name && (
+            <div style={{ fontSize: 11, color: '#6B7280', marginTop: 2 }}>
+              <span style={{ background: '#E0F2FE', color: '#0369A1', borderRadius: 3, padding: '0 4px', marginRight: 4, fontSize: 10 }}>TEAM</span>
+              {entry.driver2_name}
+            </div>
+          )}
+        </td>
+        <td>
+          <div>{entry.phone || '—'}</div>
+          {entry.driver2_name && entry.driver2_phone && (
+            <div style={{ fontSize: 11, color: '#6B7280', marginTop: 2 }}>{entry.driver2_phone}</div>
+          )}
+        </td>
         <td>
           <div className="actions-cell">
             <button className="action-btn" title="Edit"   onClick={() => startEdit(entry)}>✎</button>
@@ -125,12 +156,25 @@ export default function FleetModal({ fleet, drivers, onAdd, onUpdate, onRemove, 
           </select>
         </td>
         <td>
-          <select value={form.driver_name} onChange={e => pickDriver(e.target.value)} style={{ width: 160 }}>
+          <select value={form.driver_name} onChange={e => pickDriver(e.target.value)} style={{ width: 150 }}>
             <option value="">— No driver —</option>
             {drivers.map(d => <option key={d.id} value={d.name}>{d.name}</option>)}
           </select>
+          <div style={{ marginTop: 4 }}>
+            <select value={form.driver2_name} onChange={e => pickDriver2(e.target.value)} style={{ width: 150, fontSize: 11, color: form.driver2_name ? '#1D4ED8' : '#9CA3AF' }}>
+              <option value="">+ Team driver (optional)</option>
+              {drivers.filter(d => d.name !== form.driver_name).map(d => <option key={d.id} value={d.name}>{d.name}</option>)}
+            </select>
+          </div>
         </td>
-        <td><input value={form.phone} onChange={e => set('phone', e.target.value)} placeholder="Phone" style={{ width: 120 }} /></td>
+        <td>
+          <input value={form.phone} onChange={e => set('phone', e.target.value)} placeholder="Phone" style={{ width: 115 }} />
+          {form.driver2_name && (
+            <div style={{ marginTop: 4 }}>
+              <input value={form.driver2_phone} onChange={e => set('driver2_phone', e.target.value)} placeholder="Phone 2" style={{ width: 115, fontSize: 11 }} />
+            </div>
+          )}
+        </td>
       </>
     )
   }

@@ -24,6 +24,7 @@ export default function PaystubPrintModal({
   driver, profile, startDate, endDate,
   loads, loadPay, additions, deductions,
   commissionPct, fuelText, company,
+  teamInfo,
   onMarkPaid, isHistory, isEdit, onEdit, onClose,
 }) {
   const [saving, setSaving] = useState(false)
@@ -127,6 +128,12 @@ ${cssLinks}
                       <tr>
                         <td>Type</td>
                         <td>{isOO ? 'Owner Operator' : `Company Driver${isPerMile ? ` · $${profile.pay_rate}/mi` : isFlatRate ? ` · $${Number(profile.pay_rate).toLocaleString('en-US')}/week flat rate` : ''}`}</td>
+                      </tr>
+                    )}
+                    {teamInfo && (
+                      <tr>
+                        <td>Team Driver</td>
+                        <td><span style={{ background: '#E0F2FE', color: '#0369A1', padding: '1px 6px', borderRadius: 4, fontSize: 11, fontWeight: 600 }}>TEAM</span> {teamInfo.splitPct}% share · Partner: {teamInfo.driver2}</td>
                       </tr>
                     )}
                   </tbody>
@@ -262,9 +269,15 @@ ${cssLinks}
 
             {/* Grand Total */}
             <div className="paystub-grand-print">
-              <span>Grand Total</span>
+              <span>Grand Total{teamInfo ? ` — ${driver.name} (${teamInfo.splitPct}%)` : ''}</span>
               <span>{fmt(grandTotal)} USD</span>
             </div>
+            {teamInfo && (
+              <div className="paystub-grand-print" style={{ marginTop: 4, opacity: 0.7, fontSize: 13 }}>
+                <span>Partner: {teamInfo.driver2} ({100 - teamInfo.splitPct}% share)</span>
+                <span>{fmt(teamInfo.d2GrandTotal)} USD</span>
+              </div>
+            )}
 
             {/* Fuel Transactions Reference */}
             {fuelText && (
@@ -285,7 +298,7 @@ ${cssLinks}
           )}
           {!isHistory && onMarkPaid && (
             <button className="btn btn-primary" onClick={handleMarkPaid} disabled={saving}>
-              {saving ? 'Saving…' : isEdit ? '✓ Save Changes' : '✓ Mark as Paid'}
+              {saving ? 'Saving…' : isEdit ? '✓ Save Changes' : teamInfo ? '✓ Save Both Paystubs' : '✓ Mark as Paid'}
             </button>
           )}
           {isHistory && !onEdit && (
