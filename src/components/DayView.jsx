@@ -98,15 +98,18 @@ export default function DayView({ loads, loading, trucks, trailers, drivers, fle
         truckLoads.forEach(l => result.push(l))
       } else {
         result.push({
-          _ghost:            true,
-          _fleetId:          entry.id,
-          company:           entry.company,
-          truck_number:      entry.truck_number,
-          trailer_number:    entry.trailer_number,
-          equipment_type:    entry.equipment_type,
-          driver_name:       entry.driver_name,
-          driver_clickup_id: entry.driver_clickup_id,
-          phone:             entry.phone,
+          _ghost:             true,
+          _fleetId:           entry.id,
+          company:            entry.company,
+          truck_number:       entry.truck_number,
+          trailer_number:     entry.trailer_number,
+          equipment_type:     entry.equipment_type,
+          driver_name:        entry.driver_name,
+          driver_clickup_id:  entry.driver_clickup_id,
+          phone:              entry.phone,
+          driver2_name:       entry.driver2_name,
+          driver2_clickup_id: entry.driver2_clickup_id,
+          driver2_phone:      entry.driver2_phone,
         })
       }
       coveredTrucks.add(entry.truck_number)
@@ -250,6 +253,15 @@ export default function DayView({ loads, loading, trucks, trailers, drivers, fle
             {entry.driver_name && (
               <AlertBadge name={entry.driver_name} clickupId={entry.driver_clickup_id} company={entry.company} />
             )}
+            {entry.driver2_name && (
+              <div style={{ marginTop: 4, borderTop: '1px dashed #E5E7EB', paddingTop: 3 }}>
+                <span style={{ fontSize: 9, fontWeight: 700, color: '#0369A1', background: '#E0F2FE', borderRadius: 3, padding: '0 4px', marginRight: 3 }}>TEAM</span>
+                <button className="clickup-link" style={{ fontSize: 11 }} onClick={() => onDriverClick(entry.driver2_clickup_id, entry.driver2_name)}>
+                  {entry.driver2_name}
+                </button>
+                {entry.driver2_phone && <div className="driver-phone">{entry.driver2_phone}</div>}
+              </div>
+            )}
           </div>
         </td>
 
@@ -357,27 +369,42 @@ export default function DayView({ loads, loading, trucks, trailers, drivers, fle
         </td>
 
         <td>
-          <div className="driver-cell">
-            {load.driver_name ? (
-              <button
-                className="clickup-link"
-                onClick={() => onDriverClick(load.driver_clickup_id, load.driver_name)}
-              >
-                {load.driver_name}
-              </button>
-            ) : (
-              <span style={{ color: '#9CA3AF', fontStyle: 'italic', fontSize: 12 }}>No driver</span>
-            )}
-            {load.phone && <div className="driver-phone">{load.phone}</div>}
-            {load.driver_name && (
-              <AlertBadge name={load.driver_name} clickupId={load.driver_clickup_id} company={load.company} />
-            )}
-            {load.recovery_driver_name && (
-              <div title={`Recovery: ${load.recovery_driver_name}`} style={{ fontSize: 10, fontWeight: 700, color: '#7C3AED', background: '#EDE9FE', borderRadius: 4, padding: '1px 5px', marginTop: 2, display: 'inline-block' }}>
-                ⚡ Recovery: {load.recovery_driver_name}
+          {(() => {
+            const fleetEntry = fleet.find(e => e.truck_number === load.truck_number)
+            const d2 = fleetEntry?.driver2_name ? fleetEntry : null
+            return (
+              <div className="driver-cell">
+                {load.driver_name ? (
+                  <button
+                    className="clickup-link"
+                    onClick={() => onDriverClick(load.driver_clickup_id, load.driver_name)}
+                  >
+                    {load.driver_name}
+                  </button>
+                ) : (
+                  <span style={{ color: '#9CA3AF', fontStyle: 'italic', fontSize: 12 }}>No driver</span>
+                )}
+                {load.phone && <div className="driver-phone">{load.phone}</div>}
+                {load.driver_name && (
+                  <AlertBadge name={load.driver_name} clickupId={load.driver_clickup_id} company={load.company} />
+                )}
+                {load.recovery_driver_name && (
+                  <div title={`Recovery: ${load.recovery_driver_name}`} style={{ fontSize: 10, fontWeight: 700, color: '#7C3AED', background: '#EDE9FE', borderRadius: 4, padding: '1px 5px', marginTop: 2, display: 'inline-block' }}>
+                    ⚡ Recovery: {load.recovery_driver_name}
+                  </div>
+                )}
+                {d2 && (
+                  <div style={{ marginTop: 4, borderTop: '1px dashed #E5E7EB', paddingTop: 3 }}>
+                    <span style={{ fontSize: 9, fontWeight: 700, color: '#0369A1', background: '#E0F2FE', borderRadius: 3, padding: '0 4px', marginRight: 3 }}>TEAM</span>
+                    <button className="clickup-link" style={{ fontSize: 11 }} onClick={() => onDriverClick(d2.driver2_clickup_id, d2.driver2_name)}>
+                      {d2.driver2_name}
+                    </button>
+                    {d2.driver2_phone && <div className="driver-phone">{d2.driver2_phone}</div>}
+                  </div>
+                )}
               </div>
-            )}
-          </div>
+            )
+          })()}
         </td>
 
         <td style={{
