@@ -138,12 +138,13 @@ export default function WeeklySummaryTab({ company }) {
         const amt   = Number(t.amount) || 0
         const truck = (t.truck_number || '').trim()
         const name  = (t.driver_name  || '').trim()
-        if (truck) {
-          byTruck[truck] = (byTruck[truck] || 0) + amt
-        } else if (name) {
-          // Only fall back to driver name when there's no truck number
-          byName[name.toLowerCase()] = (byName[name.toLowerCase()] || 0) + amt
-        }
+        // Index by both truck AND driver name so either lookup can find it.
+        // The driver-row calculation uses truck-based total when trucks are
+        // known and falls back to name — the same transaction won't be
+        // double-counted because we only add name-based when truck lookup
+        // returned 0.
+        if (truck) byTruck[truck] = (byTruck[truck] || 0) + amt
+        if (name)  byName[name.toLowerCase()] = (byName[name.toLowerCase()] || 0) + amt
       }
       setFuelByTruck(byTruck)
       setFuelByDriverName(byName)
@@ -197,11 +198,13 @@ export default function WeeklySummaryTab({ company }) {
         const maintenance =
           [...r.trucks].reduce((s, u) => s + (maintenanceByUnit[u] || 0), 0) +
           [...r.trailers].reduce((s, u) => s + (maintenanceByUnit[u] || 0), 0)
-        // Match fuel by truck number first (avoids EFS driver-name typos),
-        // then fall back to driver name for transactions without a truck number.
-        const fuel =
-          [...r.trucks].reduce((s, u) => s + (fuelByTruck[u] || 0), 0) +
-          (fuelByDriverName[r.name.toLowerCase()] || 0)
+        // Match fuel by truck number first (avoids EFS driver-name typos).
+        // Fall back to driver name only when the truck-based total is 0,
+        // preventing double-counting when both indexes have the same transactions.
+        const fuelFromTruck = [...r.trucks].reduce((s, u) => s + (fuelByTruck[u] || 0), 0)
+        const fuel = fuelFromTruck > 0
+          ? fuelFromTruck
+          : (fuelByDriverName[r.name.toLowerCase()] || 0)
         return {
           ...r,
           trucks: undefined,
