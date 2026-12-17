@@ -552,6 +552,43 @@ export async function createTeamPaystub(paystubData, loadIds) {
   return paystub
 }
 
+// ── Void a paystub: unmark its loads, delete it (and its team partner if any) ──
+export async function voidPaystub(paystubId) {
+  // 1. Load the paystub to check if it has a team partner
+  const { data: ps, error: psErr } = await supabase
+    .from('paystubs')
+    .select('id, driver_name, start_date, end_date, team_load_ids')
+    .eq('id', paystubId)
+    .single()
+  if (psErr) throw new Error(psErr.message)
+
+  // 2. Unmark loads that were paid by this paystub (only driver 1 marks loads)
+  if (!ps.team_load_ids?.length) {
+    const { error: loadErr } = await supabase
+      .from('loads')
+      .update({ paid_at: null, paystub_id: null })
+      .eq('paystub_id', paystubId)
+    if (loadErr) throw new Error(loadErr.message)
+  }
+
+  // 3. Find and delete the team partner paystub (if this is driver 1 of a team)
+  //    — partner has team_load_ids and same driver period but different driver_name
+  const { data: partners } = await supabase
+    .from('paystubs')
+    .select('id')
+    .eq('start_date', ps.start_date)
+    .eq('end_date',   ps.end_date)
+    .not('team_load_ids', 'is', null)
+    .neq('id', paystubId)
+  if (partners?.length) {
+    await supabase.from('paystubs').delete().in('id', partners.map(p => p.id))
+  }
+
+  // 4. Delete the paystub itself
+  const { error: delErr } = await supabase.from('paystubs').delete().eq('id', paystubId)
+  if (delErr) throw new Error(delErr.message)
+}
+
 // ── Update an existing paystub record (optionally link new loads to it) ──
 export async function updatePaystub(id, paystubData, newLoadIds = []) {
   const { error } = await supabase

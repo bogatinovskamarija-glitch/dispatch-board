@@ -1,5 +1,5 @@
 import { useState, useMemo } from 'react'
-import { fetchDriverLoads, createPaystub, createTeamPaystub, updatePaystub, usePaystubHistory, fetchPaystubLoads, useYTDSummary } from '../../hooks/useAccounting'
+import { fetchDriverLoads, createPaystub, createTeamPaystub, updatePaystub, voidPaystub, usePaystubHistory, fetchPaystubLoads, useYTDSummary } from '../../hooks/useAccounting'
 import { fetchDriverLedgerEntries, markLedgerEntriesApplied, EXPENSE_CONFIG } from '../../hooks/useLedger'
 import { useDriverProfiles } from '../../hooks/useDriverProfiles'
 import DriversPanel from './DriversPanel'
@@ -68,6 +68,27 @@ export default function PaystubsTab({ drivers, company }) {
       const loads = await fetchPaystubLoads(ps.id)
       setHistoryModal({ paystub: ps, loads })
     } catch (e) { alert(e.message) }
+  }
+
+  // Void a paystub (and its team partner if applicable)
+  const [voidingId, setVoidingId] = useState(null)
+  async function handleVoid(ps, e) {
+    e.stopPropagation()
+    const isTeam = !!ps.team_load_ids?.length
+    const msg = isTeam
+      ? `Void this paystub for ${ps.driver_name} AND its team partner paystub?\n\nThis will:\n• Delete both paystub records\n• Mark their loads as unpaid so they can be regenerated\n\nThis cannot be undone.`
+      : `Void the paystub for ${ps.driver_name} (${ps.start_date} – ${ps.end_date})?\n\nThis will:\n• Delete the paystub record\n• Mark their loads as unpaid so they can be regenerated\n\nThis cannot be undone.`
+    if (!window.confirm(msg)) return
+    setVoidingId(ps.id)
+    try {
+      await voidPaystub(ps.id)
+      setHistoryModal(null)
+      refreshHistory()
+    } catch (err) {
+      alert('Failed to void paystub: ' + err.message)
+    } finally {
+      setVoidingId(null)
+    }
   }
 
   // Edit mode — pre-populate the generate form with a historical paystub
@@ -529,17 +550,34 @@ export default function PaystubsTab({ drivers, company }) {
                       <th>Created</th>
                       <th style={{ textAlign: 'right' }}>Grand Total</th>
                       <th></th>
+                      <th></th>
                     </tr>
                   </thead>
                   <tbody>
                     {filteredPaystubs.map(ps => (
                       <tr key={ps.id} style={{ cursor: 'pointer' }} onClick={() => openHistoryPaystub(ps)}>
-                        <td><strong>{ps.driver_name}</strong></td>
+                        <td>
+                          <strong>{ps.driver_name}</strong>
+                          {ps.team_load_ids?.length > 0 && (
+                            <span style={{ marginLeft: 5, fontSize: 10, color: '#0369A1', background: '#E0F2FE', borderRadius: 3, padding: '0 4px', fontWeight: 700 }}>TEAM</span>
+                          )}
+                        </td>
                         <td>{ps.start_date} – {ps.end_date}</td>
                         <td>{ps.company === 'carat' ? 'Carat' : 'Pro Freight'}</td>
                         <td>{fmtDate(ps.created_at)}</td>
                         <td style={{ textAlign: 'right', fontWeight: 700 }}>{fmt(ps.grand_total)}</td>
                         <td className="acct-click-hint">View / Reprint</td>
+                        <td onClick={e => e.stopPropagation()} style={{ width: 60 }}>
+                          <button
+                            className="btn btn-ghost btn-xs"
+                            style={{ color: '#DC2626', fontSize: 11, padding: '2px 7px' }}
+                            disabled={voidingId === ps.id}
+                            onClick={e => handleVoid(ps, e)}
+                            title="Void this paystub and mark loads as unpaid"
+                          >
+                            {voidingId === ps.id ? '…' : 'Void'}
+                          </button>
+                        </td>
                       </tr>
                     ))}
                   </tbody>
@@ -1278,6 +1316,8 @@ export default function PaystubsTab({ drivers, company }) {
           company={historyModal.paystub.company || 'carat'}
           isHistory
           onEdit={() => openEditMode(historyModal.paystub, historyModal.loads)}
+          onVoid={e => handleVoid(historyModal.paystub, e)}
+          voidingId={voidingId}
           onClose={() => setHistoryModal(null)}
         />
       )}

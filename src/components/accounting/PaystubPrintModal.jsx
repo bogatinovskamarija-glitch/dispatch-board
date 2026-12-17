@@ -25,7 +25,7 @@ export default function PaystubPrintModal({
   loads, loadPay, additions, deductions,
   commissionPct, fuelText, company,
   teamInfo,
-  onMarkPaid, isHistory, isEdit, onEdit, onClose,
+  onMarkPaid, isHistory, isEdit, onEdit, onVoid, voidingId, onClose,
 }) {
   const [saving, setSaving] = useState(false)
   const { companies } = useCompanySettings()
@@ -296,12 +296,22 @@ ${cssLinks}
           {isHistory && onEdit && (
             <button className="btn btn-ghost" onClick={onEdit}>✏ Edit Paystub</button>
           )}
+          {isHistory && onVoid && (
+            <button
+              className="btn btn-ghost"
+              style={{ color: '#DC2626' }}
+              onClick={onVoid}
+              disabled={!!voidingId}
+            >
+              {voidingId ? 'Voiding…' : '✕ Void Paystub'}
+            </button>
+          )}
           {!isHistory && onMarkPaid && (
             <button className="btn btn-primary" onClick={handleMarkPaid} disabled={saving}>
               {saving ? 'Saving…' : isEdit ? '✓ Save Changes' : teamInfo ? '✓ Save Both Paystubs' : '✓ Mark as Paid'}
             </button>
           )}
-          {isHistory && !onEdit && (
+          {isHistory && !onEdit && !onVoid && (
             <span style={{ fontSize: 12, color: '#9CA3AF', alignSelf: 'center' }}>Historical paystub — already paid</span>
           )}
         </div>
