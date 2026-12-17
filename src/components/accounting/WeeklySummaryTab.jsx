@@ -440,7 +440,7 @@ export default function WeeklySummaryTab({ company }) {
                           {r.payroll != null ? fmt(r.payroll) : <span style={{ color: '#9CA3AF', fontSize: 11 }}>{r.isTeamPartner ? '—' : 'no profile'}</span>}
                         </td>
                         <td style={{ textAlign: 'right', color: r.expenses > 0 ? '#DC2626' : '#9CA3AF', fontWeight: r.expenses > 0 ? 600 : 400 }}>
-                          {actual == null && r.expenses > 0 ? fmt(r.expenses) : '—'}
+                          {r.expenses > 0 ? fmt(r.expenses) : '—'}
                         </td>
                         <td style={{ textAlign: 'right', fontWeight: 700, color: actual != null ? '#7C3AED' : '#9CA3AF' }}>
                           {actual != null ? fmt(actual) : '—'}
