@@ -275,7 +275,7 @@ ${cssLinks}
             {teamInfo && (
               <div className="paystub-grand-print" style={{ marginTop: 4, opacity: 0.7, fontSize: 13 }}>
                 <span>Partner: {teamInfo.driver2} ({100 - teamInfo.splitPct}% share)</span>
-                <span>{fmt(teamInfo.d2GrandTotal)} USD</span>
+                {teamInfo.d2GrandTotal != null && <span>{fmt(teamInfo.d2GrandTotal)} USD</span>}
               </div>
             )}
 

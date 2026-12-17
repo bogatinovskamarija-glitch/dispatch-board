@@ -97,6 +97,12 @@ export default function PaystubsTab({ drivers, company }) {
   const [editingBaseLoads,   setEditingBaseLoads]   = useState([])
 
   function openEditMode(ps, psLoads) {
+    // Team paystubs store split amounts in load_pay — editing from here would
+    // corrupt the amounts. Direct accounting to void + redo instead.
+    if (ps.split_pct != null || ps.team_load_ids?.length) {
+      alert('Team paystubs cannot be edited directly because load amounts are stored as split values.\n\nTo make changes: Void this paystub (and its partner) using the Void button, then generate new paystubs from the Generate tab.')
+      return
+    }
     setDriverName(ps.driver_name)
     setStartDate(ps.start_date)
     setEndDate(ps.end_date)
@@ -1301,26 +1307,35 @@ export default function PaystubsTab({ drivers, company }) {
       </> /* end psTab === 'generate' */}
 
       {/* ── History paystub reprint modal ── */}
-      {historyModal && (
-        <PaystubPrintModal
-          driver={{ name: historyModal.paystub.driver_name }}
-          profile={profiles.find(p => p.driver_name === historyModal.paystub.driver_name)}
-          startDate={historyModal.paystub.start_date}
-          endDate={historyModal.paystub.end_date}
-          loads={[...historyModal.loads].sort((a,b) => (a.pickup_date||a.date||'') < (b.pickup_date||b.date||'') ? -1 : 1)}
-          loadPay={historyModal.paystub.load_pay || {}}
-          additions={historyModal.paystub.additions || []}
-          deductions={historyModal.paystub.deductions || []}
-          commissionPct={historyModal.paystub.commission_pct}
-          fuelText={historyModal.paystub.fuel_text}
-          company={historyModal.paystub.company || 'carat'}
-          isHistory
-          onEdit={() => openEditMode(historyModal.paystub, historyModal.loads)}
-          onVoid={e => handleVoid(historyModal.paystub, e)}
-          voidingId={voidingId}
-          onClose={() => setHistoryModal(null)}
-        />
-      )}
+      {historyModal && (() => {
+        const hps = historyModal.paystub
+        // Reconstruct teamInfo for team paystubs so TEAM badge + split shows in print
+        // Driver 1 has split_pct stored; Driver 2 has team_load_ids stored
+        const histTeamInfo = (hps.split_pct != null || hps.team_load_ids?.length)
+          ? { splitPct: hps.split_pct ?? 50, driver2: '(Team Partner)', d2GrandTotal: null }
+          : null
+        return (
+          <PaystubPrintModal
+            driver={{ name: hps.driver_name }}
+            profile={profiles.find(p => p.driver_name === hps.driver_name)}
+            startDate={hps.start_date}
+            endDate={hps.end_date}
+            loads={[...historyModal.loads].sort((a,b) => (a.pickup_date||a.date||'') < (b.pickup_date||b.date||'') ? -1 : 1)}
+            loadPay={hps.load_pay || {}}
+            additions={hps.additions || []}
+            deductions={hps.deductions || []}
+            commissionPct={hps.commission_pct}
+            fuelText={hps.fuel_text}
+            company={hps.company || 'carat'}
+            teamInfo={histTeamInfo}
+            isHistory
+            onEdit={() => openEditMode(hps, historyModal.loads)}
+            onVoid={e => handleVoid(hps, e)}
+            voidingId={voidingId}
+            onClose={() => setHistoryModal(null)}
+          />
+        )
+      })()}
     </div>
   )
 }
