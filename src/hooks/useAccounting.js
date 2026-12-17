@@ -526,6 +526,28 @@ export function usePaystubHistory(company = 'all') {
   return { paystubs, loading, refresh }
 }
 
+// ── Fetch the partner paystub for a team paystub ──────────────────────────
+// Driver 1 has split_pct (no team_load_ids); Driver 2 has team_load_ids.
+export async function fetchPartnerPaystub(ps, loads) {
+  if (ps.team_load_ids?.length) {
+    // This is Driver 2 — find Driver 1 via the first team_load_id
+    const { data: load } = await supabase
+      .from('loads').select('paystub_id').eq('id', ps.team_load_ids[0]).single()
+    if (!load?.paystub_id) return null
+    const { data: d1 } = await supabase
+      .from('paystubs').select('*').eq('id', load.paystub_id).single()
+    return d1 ?? null
+  }
+  if (ps.split_pct != null && loads?.length) {
+    // This is Driver 1 — find Driver 2 whose team_load_ids contains one of our loads
+    const { data: d2list } = await supabase
+      .from('paystubs').select('*')
+      .filter('team_load_ids', 'cs', JSON.stringify([loads[0].id]))
+    return d2list?.[0] ?? null
+  }
+  return null
+}
+
 // ── Loads belonging to a saved paystub ────────────────────────────────────
 export async function fetchPaystubLoads(paystubId) {
   // For team (driver 2) paystubs the loads are stored in team_load_ids

@@ -1,5 +1,5 @@
 import { useState, useMemo } from 'react'
-import { fetchDriverLoads, createPaystub, createTeamPaystub, updatePaystub, voidPaystub, usePaystubHistory, fetchPaystubLoads, useYTDSummary } from '../../hooks/useAccounting'
+import { fetchDriverLoads, createPaystub, createTeamPaystub, updatePaystub, voidPaystub, usePaystubHistory, fetchPaystubLoads, fetchPartnerPaystub, useYTDSummary } from '../../hooks/useAccounting'
 import { fetchDriverLedgerEntries, markLedgerEntriesApplied, EXPENSE_CONFIG } from '../../hooks/useLedger'
 import { useDriverProfiles } from '../../hooks/useDriverProfiles'
 import DriversPanel from './DriversPanel'
@@ -66,7 +66,11 @@ export default function PaystubsTab({ drivers, company }) {
   async function openHistoryPaystub(ps) {
     try {
       const loads = await fetchPaystubLoads(ps.id)
-      setHistoryModal({ paystub: ps, loads })
+      let partnerPs = null
+      if (ps.split_pct != null || ps.team_load_ids?.length) {
+        partnerPs = await fetchPartnerPaystub(ps, loads)
+      }
+      setHistoryModal({ paystub: ps, loads, partnerPs })
     } catch (e) { alert(e.message) }
   }
 
@@ -1327,19 +1331,56 @@ export default function PaystubsTab({ drivers, company }) {
       {/* ── History paystub reprint modal ── */}
       {historyModal && (() => {
         const hps = historyModal.paystub
-        // Reconstruct teamInfo for team paystubs so TEAM badge + split shows in print
-        // Driver 1 has split_pct stored; Driver 2 has team_load_ids stored
-        const histTeamInfo = (hps.split_pct != null || hps.team_load_ids?.length)
-          ? { splitPct: hps.split_pct ?? 50, driver2: '(Team Partner)', d2GrandTotal: null }
-          : null
+        const partnerPs = historyModal.partnerPs
+
+        // Build full two-driver teamInfo when partner data is available
+        let histTeamInfo = null
+        let histLoadPay = hps.load_pay || {}
+
+        if ((hps.split_pct != null || hps.team_load_ids?.length) && partnerPs) {
+          const isD2 = !!hps.team_load_ids?.length
+          const d1ps = isD2 ? partnerPs : hps
+          const d2ps = isD2 ? hps : partnerPs
+          const d1Frac = (d1ps.split_pct || 50) / 100
+
+          // Reconstruct full (combined) load amounts from Driver 1's scaled load_pay
+          const d1StoredLoadPay = d1ps.load_pay || {}
+          histLoadPay = Object.fromEntries(
+            Object.entries(d1StoredLoadPay).map(([id, pay]) => [
+              id, { ...pay, amount: (Number(pay.amount) / d1Frac).toFixed(2) }
+            ])
+          )
+
+          histTeamInfo = {
+            driver1:     d1ps.driver_name,
+            driver2:     d2ps.driver_name,
+            splitPct:    d1ps.split_pct || 50,
+            d1Frac,
+            d2Frac:      1 - d1Frac,
+            d1LoadTotal: d1ps.load_total,
+            d2LoadTotal: d2ps.load_total,
+            d1GrandTotal: d1ps.grand_total,
+            d2GrandTotal: d2ps.grand_total,
+            d1Additions: d1ps.additions || [],
+            d1Deductions: d1ps.deductions || [],
+            d2Additions: d2ps.additions || [],
+            d2Deductions: d2ps.deductions || [],
+          }
+        } else if (hps.split_pct != null || hps.team_load_ids?.length) {
+          // Partner not found — show minimal TEAM indicator
+          histTeamInfo = { splitPct: hps.split_pct ?? 50, driver2: '(Team Partner)', d2GrandTotal: null }
+        }
+
+        const d1Name = histTeamInfo?.driver1 || hps.driver_name
+
         return (
           <PaystubPrintModal
-            driver={{ name: hps.driver_name }}
-            profile={profiles.find(p => p.driver_name === hps.driver_name)}
+            driver={{ name: d1Name }}
+            profile={profiles.find(p => p.driver_name === d1Name)}
             startDate={hps.start_date}
             endDate={hps.end_date}
             loads={[...historyModal.loads].sort((a,b) => (a.pickup_date||a.date||'') < (b.pickup_date||b.date||'') ? -1 : 1)}
-            loadPay={hps.load_pay || {}}
+            loadPay={histLoadPay}
             additions={hps.additions || []}
             deductions={hps.deductions || []}
             commissionPct={hps.commission_pct}
