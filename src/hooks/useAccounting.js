@@ -554,38 +554,56 @@ export async function createTeamPaystub(paystubData, loadIds) {
 
 // ── Void a paystub: unmark its loads, delete it (and its team partner if any) ──
 export async function voidPaystub(paystubId) {
-  // 1. Load the paystub to check if it has a team partner
   const { data: ps, error: psErr } = await supabase
     .from('paystubs')
-    .select('id, driver_name, start_date, end_date, team_load_ids')
+    .select('id, driver_name, start_date, end_date, team_load_ids, company')
     .eq('id', paystubId)
     .single()
   if (psErr) throw new Error(psErr.message)
 
-  // 2. Unmark loads that were paid by this paystub (only driver 1 marks loads)
-  if (!ps.team_load_ids?.length) {
+  const idsToDelete = [paystubId]
+
+  if (ps.team_load_ids?.length) {
+    // This is Driver 2's paystub. Find Driver 1 by looking at which paystub
+    // marked the shared loads as paid (most reliable way to find the partner).
+    const sampleLoadId = ps.team_load_ids[0]
+    const { data: load } = await supabase
+      .from('loads')
+      .select('paystub_id')
+      .eq('id', sampleLoadId)
+      .single()
+    if (load?.paystub_id && load.paystub_id !== paystubId) {
+      // Unmark loads paid by Driver 1
+      await supabase
+        .from('loads')
+        .update({ paid_at: null, paystub_id: null })
+        .eq('paystub_id', load.paystub_id)
+      idsToDelete.push(load.paystub_id)
+    }
+  } else {
+    // This is Driver 1 (or a solo paystub). Unmark their loads.
     const { error: loadErr } = await supabase
       .from('loads')
       .update({ paid_at: null, paystub_id: null })
       .eq('paystub_id', paystubId)
     if (loadErr) throw new Error(loadErr.message)
+
+    // Find Driver 2's paystub by matching date range + company (team_load_ids not null).
+    // Use filter() which is more reliable for JSONB not-null checks in PostgREST.
+    const { data: partners } = await supabase
+      .from('paystubs')
+      .select('id')
+      .eq('start_date', ps.start_date)
+      .eq('end_date',   ps.end_date)
+      .eq('company',    ps.company)
+      .neq('id',        paystubId)
+      .filter('team_load_ids', 'not.is', null)
+    if (partners?.length) {
+      idsToDelete.push(...partners.map(p => p.id))
+    }
   }
 
-  // 3. Find and delete the team partner paystub (if this is driver 1 of a team)
-  //    — partner has team_load_ids and same driver period but different driver_name
-  const { data: partners } = await supabase
-    .from('paystubs')
-    .select('id')
-    .eq('start_date', ps.start_date)
-    .eq('end_date',   ps.end_date)
-    .not('team_load_ids', 'is', null)
-    .neq('id', paystubId)
-  if (partners?.length) {
-    await supabase.from('paystubs').delete().in('id', partners.map(p => p.id))
-  }
-
-  // 4. Delete the paystub itself
-  const { error: delErr } = await supabase.from('paystubs').delete().eq('id', paystubId)
+  const { error: delErr } = await supabase.from('paystubs').delete().in('id', idsToDelete)
   if (delErr) throw new Error(delErr.message)
 }
 
