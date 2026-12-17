@@ -1291,13 +1291,31 @@ export default function PaystubsTab({ drivers, company }) {
           startDate={startDate}
           endDate={endDate}
           loads={sortedLoads}
-          loadPay={teamMode ? scaleLoadPay(d1Frac) : loadPay}
+          loadPay={loadPay}
           additions={additions.filter(a => a.label || a.amount)}
           deductions={effectiveDeds.filter(d => d.label || d.amount)}
           commissionPct={isOO ? commissionPct : null}
           fuelText={isOO && fuelText ? fuelText : null}
           company={driverCompany}
-          teamInfo={teamMode ? { driver2: driver2Name, splitPct, d2GrandTotal } : null}
+          teamInfo={teamMode ? {
+            driver1: driverName,
+            driver2: driver2Name,
+            splitPct,
+            d1Frac,
+            d2Frac,
+            d1LoadTotal: loadTotal,
+            d2LoadTotal,
+            d1AddTotal: addTotal,
+            d2AddTotal,
+            d1DedTotal: dedTotal,
+            d2DedTotal,
+            d1GrandTotal: grandTotal,
+            d2GrandTotal,
+            d1Additions: additions.filter(a => a.label || a.amount),
+            d1Deductions: effectiveDeds.filter(d => d.label || d.amount),
+            d2Additions: driver2Additions.filter(a => a.label || a.amount),
+            d2Deductions: driver2Deductions.filter(d => d.label || d.amount),
+          } : null}
           isEdit={!!editingPaystubId}
           onMarkPaid={handleMarkPaid}
           onClose={() => setShowPrint(false)}
