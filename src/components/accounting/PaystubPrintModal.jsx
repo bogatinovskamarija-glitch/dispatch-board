@@ -268,11 +268,16 @@ ${cssLinks}
                         <div style={{ marginTop: 6, marginBottom: 2 }}>
                           <div style={{ fontSize: 10, fontWeight: 700, color: '#059669', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 2 }}>Additions</div>
                           {drv.adds.map((a, i) => (
-                            <div key={i} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
-                              <span>{a.label}</span>
+                            <div key={i} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, gap: 4 }}>
+                              <span style={{ flex: 1 }}>{a.label}</span>
+                              {a.balance ? <span style={{ color: '#6B7280', fontSize: 11 }}>{a.balance}</span> : null}
                               <span style={{ color: '#059669' }}>+{fmt(a.amount || 0)}</span>
                             </div>
                           ))}
+                          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: '#059669', fontWeight: 600, borderTop: '1px solid #D1FAE5', marginTop: 3, paddingTop: 2 }}>
+                            <span>Total Additions</span>
+                            <span>+{fmt(drv.adds.reduce((s, a) => s + (Number(a.amount) || 0), 0))}</span>
+                          </div>
                         </div>
                       )}
 
@@ -281,11 +286,16 @@ ${cssLinks}
                         <div style={{ marginTop: 6, marginBottom: 2 }}>
                           <div style={{ fontSize: 10, fontWeight: 700, color: '#DC2626', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 2 }}>Deductions</div>
                           {drv.deds.map((d, i) => (
-                            <div key={i} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
-                              <span>{d.label}</span>
+                            <div key={i} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, gap: 4 }}>
+                              <span style={{ flex: 1 }}>{d.label}</span>
+                              {d.balance ? <span style={{ color: '#6B7280', fontSize: 11 }}>{d.balance}</span> : null}
                               <span style={{ color: '#DC2626' }}>-{fmt(d.amount || 0)}</span>
                             </div>
                           ))}
+                          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: '#DC2626', fontWeight: 600, borderTop: '1px solid #FEE2E2', marginTop: 3, paddingTop: 2 }}>
+                            <span>Total Deductions</span>
+                            <span>-{fmt(drv.deds.reduce((s, d) => s + (Number(d.amount) || 0), 0))}</span>
+                          </div>
                         </div>
                       )}
 
