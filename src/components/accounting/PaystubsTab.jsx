@@ -1339,39 +1339,43 @@ export default function PaystubsTab({ drivers, company }) {
 
         if ((hps.split_pct != null || hps.team_load_ids?.length) && partnerPs) {
           const isD2 = !!hps.team_load_ids?.length
-          const d1ps = isD2 ? partnerPs : hps
-          const d2ps = isD2 ? hps : partnerPs
-          const d1Frac = (d1ps.split_pct || 50) / 100
+          // Real D1 (has split_pct, marked loads paid) — used for loadPay reconstruction
+          const realD1ps = isD2 ? partnerPs : hps
+          const realD2ps = isD2 ? hps : partnerPs
+          const d1Frac = (realD1ps.split_pct || 50) / 100
 
-          // Reconstruct full (combined) load amounts from Driver 1's scaled load_pay
-          const d1StoredLoadPay = d1ps.load_pay || {}
+          // Reconstruct full (combined) load amounts from real Driver 1's scaled load_pay
+          const d1StoredLoadPay = realD1ps.load_pay || {}
           histLoadPay = Object.fromEntries(
             Object.entries(d1StoredLoadPay).map(([id, pay]) => [
               id, { ...pay, amount: (Number(pay.amount) / d1Frac).toFixed(2) }
             ])
           )
 
+          // Display: always put the clicked driver (hps) on the left
+          const leftPs  = hps
+          const rightPs = partnerPs
+
           histTeamInfo = {
-            driver1:     d1ps.driver_name,
-            driver2:     d2ps.driver_name,
-            splitPct:    d1ps.split_pct || 50,
-            d1Frac,
-            d2Frac:      1 - d1Frac,
-            d1LoadTotal: d1ps.load_total,
-            d2LoadTotal: d2ps.load_total,
-            d1GrandTotal: d1ps.grand_total,
-            d2GrandTotal: d2ps.grand_total,
-            d1Additions: d1ps.additions || [],
-            d1Deductions: d1ps.deductions || [],
-            d2Additions: d2ps.additions || [],
-            d2Deductions: d2ps.deductions || [],
+            driver1:      leftPs.driver_name,
+            driver2:      rightPs.driver_name,
+            splitPct:     leftPs.split_pct || (100 - (rightPs.split_pct || 50)),
+            d1LoadTotal:  leftPs.load_total,
+            d2LoadTotal:  rightPs.load_total,
+            d1GrandTotal: leftPs.grand_total,
+            d2GrandTotal: rightPs.grand_total,
+            d1Additions:  leftPs.additions || [],
+            d1Deductions: leftPs.deductions || [],
+            d2Additions:  rightPs.additions || [],
+            d2Deductions: rightPs.deductions || [],
           }
         } else if (hps.split_pct != null || hps.team_load_ids?.length) {
           // Partner not found — show minimal TEAM indicator
           histTeamInfo = { splitPct: hps.split_pct ?? 50, driver2: '(Team Partner)', d2GrandTotal: null }
         }
 
-        const d1Name = histTeamInfo?.driver1 || hps.driver_name
+        // Header always shows the driver whose row was clicked
+        const d1Name = hps.driver_name
 
         return (
           <PaystubPrintModal
