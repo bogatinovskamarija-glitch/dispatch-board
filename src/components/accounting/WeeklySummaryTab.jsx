@@ -160,6 +160,15 @@ export default function WeeklySummaryTab({ company }) {
     return map
   }, [weekPaystubs])
 
+  // Map driver name → whether they are on a team paystub
+  const teamPaystubDrivers = useMemo(() => {
+    const s = new Set()
+    for (const ps of weekPaystubs) {
+      if (ps.split_pct != null) s.add(ps.driver_name)
+    }
+    return s
+  }, [weekPaystubs])
+
   // ── Per-driver ledger expenses ────────────────────────────────────────────
   const driverExpenses = useMemo(() => {
     const map = {}
@@ -219,6 +228,31 @@ export default function WeeklySummaryTab({ company }) {
       })
       .sort((a, b) => b.gross - a.gross)
   }, [loads, profiles, driverExpenses, fuelByTruck, fuelByDriverName, maintenanceByUnit])
+
+  // Add synthetic rows for team partners who have a paystub but no loads under their name
+  const allDisplayRows = useMemo(() => {
+    const driverNames = new Set(driverRows.map(r => r.name))
+    const seen = new Set()
+    const extras = []
+    for (const ps of weekPaystubs) {
+      if (!driverNames.has(ps.driver_name) && !seen.has(ps.driver_name)) {
+        seen.add(ps.driver_name)
+        extras.push({
+          name:          ps.driver_name,
+          loads:         [],
+          gross:         0,
+          payroll:       null,
+          miles:         0,
+          isOO:          false,
+          isTeamPartner: true,
+          expenses:      driverExpenses[ps.driver_name] || 0,
+          fuel:          fuelByDriverName[(ps.driver_name || '').toLowerCase()] || 0,
+          maintenance:   0,
+        })
+      }
+    }
+    return [...driverRows, ...extras]
+  }, [driverRows, weekPaystubs, driverExpenses, fuelByDriverName])
 
   // ── Top-line metrics ──────────────────────────────────────────────────────
   const totalRevenue   = loads.reduce((s, l) => s + (Number(l.price) || 0), 0)
@@ -359,7 +393,7 @@ export default function WeeklySummaryTab({ company }) {
           )}
 
           {/* ── Payroll by driver ── */}
-          {driverRows.length > 0 && (
+          {allDisplayRows.length > 0 && (
             <>
               <div className="summary-section-title">Payroll by Driver</div>
               <table className="acct-table" style={{ marginBottom: 8 }}>
@@ -378,26 +412,32 @@ export default function WeeklySummaryTab({ company }) {
                   </tr>
                 </thead>
                 <tbody>
-                  {driverRows.map(r => {
+                  {allDisplayRows.map(r => {
                     const actual = paystubByDriver[r.name]
+                    const isTeam = r.isTeamPartner || teamPaystubDrivers.has(r.name)
                     return (
                       <>
                       <tr key={r.name}
-                        style={{ cursor: 'pointer' }}
-                        onClick={() => setExpandedDriver(prev => prev === r.name ? null : r.name)}
+                        style={{ cursor: r.isTeamPartner ? 'default' : 'pointer', background: r.isTeamPartner ? '#F0F9FF' : undefined }}
+                        onClick={() => !r.isTeamPartner && setExpandedDriver(prev => prev === r.name ? null : r.name)}
                       >
                         <td>
                           <strong>{r.name}</strong>
                           {r.isOO && <span style={{ marginLeft: 5, fontSize: 10, color: '#7C3AED', background: '#EDE9FE', borderRadius: 4, padding: '1px 5px', fontWeight: 600 }}>OO</span>}
-                          <span style={{ marginLeft: 6, fontSize: 11, color: '#9CA3AF' }}>
+                          {isTeam && <span style={{ marginLeft: 5, fontSize: 10, color: '#0369A1', background: '#E0F2FE', borderRadius: 4, padding: '1px 5px', fontWeight: 600 }}>TEAM</span>}
+                          {!r.isTeamPartner && <span style={{ marginLeft: 6, fontSize: 11, color: '#9CA3AF' }}>
                             {expandedDriver === r.name ? '▾' : '▸'}
-                          </span>
+                          </span>}
                         </td>
-                        <td style={{ textAlign: 'center' }}>{r.loads.length}</td>
+                        <td style={{ textAlign: 'center', color: r.isTeamPartner ? '#9CA3AF' : undefined }}>
+                          {r.isTeamPartner ? '—' : r.loads.length}
+                        </td>
                         <td style={{ textAlign: 'right', color: '#8B5CF6', fontWeight: 600 }}>{r.miles > 0 ? fmtNum(r.miles) : '—'}</td>
-                        <td style={{ textAlign: 'right', fontWeight: 600, color: '#059669' }}>{fmt(r.gross)}</td>
+                        <td style={{ textAlign: 'right', fontWeight: 600, color: r.isTeamPartner ? '#9CA3AF' : '#059669' }}>
+                          {r.isTeamPartner ? <span style={{ fontSize: 11 }}>see partner</span> : fmt(r.gross)}
+                        </td>
                         <td style={{ textAlign: 'right', color: '#2563EB' }}>
-                          {r.payroll != null ? fmt(r.payroll) : <span style={{ color: '#9CA3AF', fontSize: 11 }}>no profile</span>}
+                          {r.payroll != null ? fmt(r.payroll) : <span style={{ color: '#9CA3AF', fontSize: 11 }}>{r.isTeamPartner ? '—' : 'no profile'}</span>}
                         </td>
                         <td style={{ textAlign: 'right', color: r.expenses > 0 ? '#DC2626' : '#9CA3AF', fontWeight: r.expenses > 0 ? 600 : 400 }}>
                           {r.expenses > 0 ? fmt(r.expenses) : '—'}
@@ -406,7 +446,7 @@ export default function WeeklySummaryTab({ company }) {
                           {actual != null ? fmt(actual) : '—'}
                         </td>
                         <td style={{ textAlign: 'right', fontWeight: 700, color: actual != null ? '#059669' : '#9CA3AF' }}>
-                          {actual != null ? fmt(r.gross - actual) : '—'}
+                          {r.isTeamPartner ? <span style={{ color: '#9CA3AF' }}>—</span> : (actual != null ? fmt(r.gross - actual) : '—')}
                         </td>
                         <td style={{ textAlign: 'right', fontWeight: 700, color: r.fuel > 0 ? '#DC2626' : '#9CA3AF' }}>
                           {r.fuel > 0 ? fmt(r.fuel) : '—'}

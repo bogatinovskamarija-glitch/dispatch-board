@@ -27,7 +27,7 @@ export function useWeekPaystubs(startDate, endDate, company) {
     async function fetch() {
       let q = supabase
         .from('paystubs')
-        .select('driver_name, company, grand_total, load_total, start_date, end_date')
+        .select('driver_name, company, grand_total, load_total, start_date, end_date, split_pct, team_load_ids')
         .gte('start_date', startDate)
         .lte('start_date', endDate)
 
