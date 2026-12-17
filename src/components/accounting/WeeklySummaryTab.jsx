@@ -170,9 +170,13 @@ export default function WeeklySummaryTab({ company }) {
   }, [weekPaystubs])
 
   // ── Per-driver ledger expenses ────────────────────────────────────────────
+  // Only count entries NOT yet applied to a paystub. Applied entries are
+  // already reflected in the paystub's grand_total (Actual Payroll column),
+  // so including them here would double-count them.
   const driverExpenses = useMemo(() => {
     const map = {}
     for (const e of ledgerEntries) {
+      if (e.applied_at) continue
       const cfg = EXPENSE_CONFIG[e.type]
       if (!cfg?.deduction) continue
       map[e.driver_name] = (map[e.driver_name] || 0) + Number(e.amount)
